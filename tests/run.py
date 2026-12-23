@@ -16,6 +16,7 @@ TOOL = pathlib.Path(__file__).parent.parent / "cpanel-ntfy.php"
 PHP = os.environ.get("PHP", "php")
 failed = 0
 received = []
+seen = set()
 status = {"code": 200}
 
 
@@ -41,6 +42,7 @@ class Ntfy(Quiet):
 
 def serve(handler, context=None):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server.handle_error = lambda *_: None  # a client that refuses the certificate hangs up
     if context:
         server.socket = context.wrap_socket(server.socket, server_side=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -74,15 +76,10 @@ def news():
     if not SERVER:
         new, received = received, []
         return new
-    with urllib.request.urlopen(f"{SERVER}/{TOPIC}/json?poll=1&since={news.last}") as answer:
-        new = [json.loads(line) for line in answer.read().splitlines()]
-    new = [m for m in new if m["event"] == "message"]
-    if new:
-        news.last = new[-1]["id"]
+    with urllib.request.urlopen(f"{SERVER}/{TOPIC}/json?poll=1&since=all") as answer:
+        new = [m for m in map(json.loads, answer.read().splitlines()) if m["event"] == "message" and m["id"] not in seen]
+    seen.update(m["id"] for m in new)
     return new
-
-
-news.last = "all"
 
 
 def expect(name, good, detail=""):
