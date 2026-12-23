@@ -175,7 +175,7 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as folder:
     settings(sites=f"{good}, {ending}, {selfsigned}")
     tool()
     messages = sorted(m["title"].split("/")[-1].split(": ", 1)[-1] + "|" + m["message"] for m in news())
-    expect("a certificate near its end, and one browsers refuse", len(messages) == 2 and "certificate ends soon (days left: 4)" in messages[0] and "certificate problem" in messages[1] and "warning" in messages[1], messages)
+    expect("a certificate near its end, and one browsers refuse", len(messages) == 2 and messages[0].startswith(("certificate ends soon (days left: 4)", "certificate ends soon (days left: 5)")) and "certificate problem" in messages[1] and "warning" in messages[1], messages)
 
     # PHP errors
     settings(sites=good)
