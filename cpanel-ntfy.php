@@ -29,12 +29,13 @@ const TEXTS = [
         'silent' => 'No answer: %s.',
         'untrusted' => 'Browsers show visitors a warning: %s.',
         'nothing' => 'It wrote nothing.',
-        'units' => ['s', 'min', 'h'],
+        'sizes' => ['MB', 'GB'],
+        'times' => ['s', 'min', 'h'],
     ],
     'ar' => [
         'disk' => ['المساحة: مستخدم %d%%', 'مستخدم %s من %s في حساب %s. إذا امتلأت المساحة يتوقف وصول البريد ولا يستطيع الموقع حفظ شيء.'],
         'files' => ['عدد الملفات: مستخدم %d%%', '%s من %s ملف في حساب %s. السبب المعتاد نسخ احتياطية قديمة أو ملفات كاش أو بريد متراكم.'],
-        'down' => ['الموقع %s لا يعمل', '%s'],
+        'down' => ['توقف موقع %s', '%s'],
         'certificate' => ['مشكلة في شهادة %s', '%s'],
         'expires' => ['شهادة %s تقترب من نهايتها (الأيام الباقية: %d)', 'تنتهي في %s. كان يجب أن تتجدد تلقائيًا قبل الآن: شغّل AutoSSL من صفحة SSL/TLS Status في cPanel.'],
         'errors' => ['%s: أخطاء PHP جديدة (%d)', "%s\n\nالملف: %s"],
@@ -45,7 +46,9 @@ const TEXTS = [
         'silent' => 'لا رد: %s.',
         'untrusted' => 'يرى الزائر تحذيرًا من المتصفح: %s.',
         'nothing' => 'لم تكتب المهمة شيئًا.',
-        'units' => ['ث', 'د', 'س'],
+        'sizes' => ['ميجابايت', 'جيجابايت'],
+        // one, two, three to ten; from eleven on the word is singular again
+        'times' => [['ثانية', 'ثانيتين', 'ثوانٍ'], ['دقيقة', 'دقيقتين', 'دقائق'], ['ساعة', 'ساعتين', 'ساعات']],
     ],
 ];
 
@@ -297,7 +300,8 @@ function quota(array $settings, string $account): array
             continue; // 0 means that the account has no limit.
         }
         $percent = (int) floor($now / $most * 100);
-        $say = $kind === 'disk' ? static fn (float $n): string => $n >= 1024 ? round($n / 1024, 1).' GB' : round($n).' MB' : static fn (float $n): string => number_format($n);
+        [$mega, $giga] = TEXTS[$settings['language']]['sizes'];
+        $say = $kind === 'disk' ? static fn (float $n): string => $n >= 1024 ? round($n / 1024, 1)." $giga" : round($n)." $mega" : static fn (float $n): string => number_format($n);
         $problems[$kind] = ['kind' => $kind, 'title' => [$percent], 'body' => [$say($now), $say($most), $account], 'priority' => $percent >= 95 ? 5 : 4, 'tag' => 'floppy_disk'];
     }
 
@@ -391,12 +395,30 @@ function errors(string $home, array &$logs): array
 
 function duration(array $settings, int $seconds): string
 {
-    [$second, $minute, $hour] = TEXTS[$settings['language']]['units'];
     if ($seconds < 60) {
-        return "$seconds $second";
+        return amount($settings, $seconds, 0);
+    }
+    if ($seconds < 3600) {
+        return amount($settings, intdiv($seconds, 60), 1);
+    }
+    $minutes = intdiv($seconds % 3600, 60);
+
+    return amount($settings, intdiv($seconds, 3600), 2).($minutes === 0 ? '' : ($settings['language'] === 'ar' ? ' و' : ' ').amount($settings, $minutes, 1));
+}
+
+function amount(array $settings, int $number, int $unit): string
+{
+    $word = TEXTS[$settings['language']]['times'][$unit];
+    if (is_string($word)) {
+        return "$number $word";
     }
 
-    return $seconds < 3600 ? intdiv($seconds, 60)." $minute" : intdiv($seconds, 3600)." $hour ".intdiv($seconds % 3600, 60)." $minute";
+    return match (true) {
+        $number === 1 => $word[0],
+        $number === 2 => $word[1],
+        $number >= 3 && $number <= 10 => "$number $word[2]",
+        default => "$number $word[0]",
+    };
 }
 
 function text(array $settings, string $kind, int $part, array $values): string

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.request
 
 TOOL = pathlib.Path(__file__).parent.parent / "cpanel-ntfy.php"
@@ -199,10 +200,21 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as folder:
     account(megabytes=990)
     tool()
     messages = news()
-    expect("Arabic", messages[0]["title"] == "المساحة: مستخدم 99%", messages)
+    expect("Arabic", messages[0]["title"] == "المساحة: مستخدم 99%" and "990 ميجابايت من 1000 ميجابايت" in messages[0]["message"], messages)
     account()
     tool()
-    expect("Arabic, solved", news()[0]["title"] == "انتهت المشكلة: المساحة: مستخدم 99%")
+    message = news()[0]
+    expect("Arabic, solved", message["title"] == "انتهت المشكلة: المساحة: مستخدم 99%" and message["message"].startswith("استمرت"), message)
+    for seconds, words in {150: "دقيقتين", 200: "3 دقائق", 1250: "20 دقيقة", 3700: "ساعة ودقيقة", 7300: "ساعتين ودقيقة", 11 * 3600 + 5: "11 ساعة"}.items():
+        account(megabytes=990)
+        tool()
+        news()
+        memory = home / ".cpanel-ntfy.json"
+        memory.write_text(json.dumps({**json.loads(memory.read_text()), "problems": {"disk": {**json.loads(memory.read_text())["problems"]["disk"], "since": time.time_ns() // 10**9 - seconds}}}))
+        account()
+        tool()
+        message = news()[0]["message"]
+        expect(f"Arabic, {seconds} seconds", message == f"استمرت {words}.", message)
 
     # Cron jobs
     settings(sites=good)
