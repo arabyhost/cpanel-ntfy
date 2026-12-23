@@ -357,6 +357,10 @@ function judge(string $site, array $seen, int $days, string $language): array
     if (in_array($seen['error'], [51, 60], true)) {
         return ["certificate:$name" => ['kind' => 'certificate', 'title' => [$name], 'body' => [sprintf($say['untrusted'], $seen['text'])], 'priority' => 5, 'tag' => 'lock', 'click' => $site]];
     }
+    // 18 and 56 with a status: the site answered, and the connection was closed without a proper goodbye. That is not an outage.
+    if (in_array($seen['error'], [18, 56], true) && $seen['status'] > 0) {
+        $seen['error'] = 0;
+    }
     if ($seen['error'] !== 0 || $seen['status'] >= 500) {
         $why = $seen['error'] !== 0 ? sprintf($say['silent'], $seen['text'] ?: curl_strerror($seen['error'])) : sprintf($say['answer'], $seen['status']);
 
